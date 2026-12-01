@@ -1,0 +1,23 @@
+// Display hierarchy built from the atlas's source groups; not a clinical ontology.
+export function makeHierarchy(items){const nodes=new Map(),leafNodes=new Map();const root={id:'head',name:'Head',children:[],items:[],parent:null};nodes.set(root.id,root);function child(p,name){let n=p.children.find(x=>x.name===name&&!x.leaf);if(!n){n={id:p.id+'/'+encodeURIComponent(name),name,parent:p,children:[],items:[]};p.children.push(n);nodes.set(n.id,n)}return n}
+const systems={brain:'Brain',skull:'Skull & teeth',muscle:'Head muscles',vessel:'Blood vessels',nerve:'Cranial nerves',eye:'Eyes & vision',membrane:'Membranes & supporting tissues'};
+for(const k of ['brain','skull','vessel','nerve','muscle','eye','membrane'])child(root,systems[k]);
+for(const r of items){let route=[systems[r.system]];
+if(r.system==='brain'){
+ if(r.tissue==='csf')route.push('Ventricular spaces');
+ else if(r.region==='Cerebellumg')route.push('Cerebellum',r.side==='Midline'?'Vermis & midline':r.side+' side');
+ else if(r.region==='Brainstemg')route.push('Brainstem',/nucle|Nucle/.test(r.key)?'Nuclei':/Midbrain|collicul|Interpeduncular/.test(r.key)?'Midbrain':/Pons/.test(r.key)?'Pons':'Medulla & other structures');
+ else if(r.parent==='Diencephalong'||/Thalamus|Hypothalamus|geniculate|Habenula|Mamillary/.test(r.key))route.push('Diencephalon',r.side);
+ else if(['cortex','white'].includes(r.tissue)||r.region==='Limbic_lobeg')route.push('Cerebrum',r.side==='Midline'?'Midline':r.side+' hemisphere',({Frontal_lobeg:'Frontal lobe',Parietal_lobeg:'Parietal lobe',Temporal_lobeg:'Temporal lobe',Occipital_lobeg:'Occipital lobe',Limbic_lobeg:'Limbic structures',Insulag:'Insula',Interlobar_sulcig:'Interlobar landmarks'})[r.region]||'White matter');
+ else route.push('Deep nuclei & connections',/Putamen|Caudate|pallidus/.test(r.key)?'Basal nuclei':/Amygdaloid/.test(r.key)?'Amygdaloid bodies':'Commissures & pathways');
+}else if(r.system==='skull'){route.push(r.tissue==='tooth'?'Teeth':/C[123]|Hyoid/.test(r.key)?'Upper neck':/Stapes|Malleus|Incus/.test(r.key)?'Auditory ossicles':/Frontal|Parietal|Temporal|Occipital|Sphenoid|Ethmoid/.test(r.key)?'Cranial bones':'Facial bones');if(r.tissue==='tooth')route.push(/^Upper/.test(r.key)?'Upper dentition':'Lower dentition');}
+else if(r.system==='vessel'){route.push(r.tissue==='artery'?'Arteries':'Veins & dural sinuses',r.side);}
+else if(r.system==='nerve'){let p=r,seen=new Set();while(!/\([IVX]+\)/.test(p.key)&&p.parent&&!seen.has(p.key)){seen.add(p.key);const q=items.find(x=>x.key===p.parent);if(!q)break;p=q}route.push(p.name.replace(/ \([IVX]+\).*/,m=>m),r.side);}
+else if(r.system==='eye')route.push(r.side+' eye',/Lacrimal|Nasolacrimal|Suspensory/.test(r.key)?'Supporting structures':'Eyeball layers');
+else if(r.system==='muscle')route.push(r.side,/rectus|oblique|palpebrae/i.test(r.key)?'Orbital muscles':/gloss|hyoid|digastric|capitis|arytenoid/i.test(r.key)?'Tongue & upper neck':/Masseter|pterygoid|Temporalis/.test(r.key)?'Mastication':'Facial expression');
+else route.push(/Epicranial/.test(r.key)?'Epicranial aponeurosis':'Meningeal structures');
+let n=root;root.items.push(r);for(const name of route){n=child(n,name);n.items.push(r)}const leaf={id:'part:'+r.key,name:r.title,parent:n,children:[],items:[r],leaf:r};n.children.push(leaf);nodes.set(leaf.id,leaf);leafNodes.set(r.key,leaf);}
+return{root,nodes,leafNodes,systems};}
+export class Visibility{constructor(){this.hidden=new Set();this.opacity=new Map();this.history=[]}save(){this.history.push({hidden:new Set(this.hidden),opacity:new Map(this.opacity)});if(this.history.length>30)this.history.shift()}set(items,show){this.save();for(const r of items)show?this.hidden.delete(r.key):this.hidden.add(r.key)}alpha(items,value){this.save();for(const r of items)this.opacity.set(r.key,value)}restore(){this.save();this.hidden.clear();this.opacity.clear()}undo(){const s=this.history.pop();if(s){this.hidden=s.hidden;this.opacity=s.opacity}}state(items){const n=items.filter(r=>!this.hidden.has(r.key)).length;return n===0?'off':n===items.length?'on':'mixed'}value(r){return this.hidden.has(r.key)?0:this.opacity.get(r.key)??1}}
+// Fixed cells use a uniform scale per group. Group internals stay assembled.
+export function packGroups(groups,aspect=1.7){if(!groups.length)return{cells:[],width:1,height:1};const cols=Math.max(1,Math.min(groups.length,Math.ceil(Math.sqrt(groups.length*aspect*.85)))),rows=Math.ceil(groups.length/cols),cw=3.2,ch=3.5;return{width:cols*cw,height:rows*ch,cells:groups.map((group,i)=>({group,x:(i%cols-(cols-1)/2)*cw,y:((rows-1)/2-Math.floor(i/cols))*ch+.18,width:2.7,height:2.7}))}}
